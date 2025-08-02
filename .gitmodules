@@ -1,0 +1,6 @@
+[submodule "6502"]
+	path = 6502
+	url = https://github.com/jpdoane/6502.git
+[submodule "sdram"]
+	path = sdram
+	url = https://github.com/jpdoane/sdram.git
