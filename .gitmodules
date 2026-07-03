@@ -4,3 +4,6 @@
 [submodule "sdram"]
 	path = sdram
 	url = https://github.com/jpdoane/sdram.git
+[submodule "zynq_tools"]
+	path = zynq_tools
+	url = git@github.com:jpdoane/zynq_tools.git

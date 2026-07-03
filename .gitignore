@@ -1,0 +1,8 @@
+rev
+.vscode
+*__pycache__
+*build
+*.Xil
+*.vcd
+*.fst
+
