@@ -29,7 +29,7 @@ module cpu_debug
 
     (* mark_debug = "true" *) logic [7:0] data_rd_dbg;
 
-    core u_6502_core
+    core6502 u_6502_core
     (
     .clk    (clk),
     .rst    (rst_cpu),
@@ -123,17 +123,17 @@ module cpu_debug
             DBG_STEPC:  if(cpu_mem_rdy) dbg_state_next = DBG_HALT;
 
             // inject artifical jump by overridding data bus with JMP instruction:
-            DBG_JUMP0:  if (sync & cpu_mem_rdy) begin
+            DBG_JUMP0:  if (sync) begin
                             data_rd_dbg = 8'h4c; // JMP ABS
-                            dbg_state_next = DBG_JUMP1;
+                            if (cpu_mem_rdy) dbg_state_next = DBG_JUMP1;
                         end
-            DBG_JUMP1:  if (cpu_mem_rdy) begin
+            DBG_JUMP1:  begin
                             data_rd_dbg = jump_pc[7:0]; // ADDR low
-                            dbg_state_next = DBG_JUMP2;
+                            if (cpu_mem_rdy) dbg_state_next = DBG_JUMP2;
                         end
-            DBG_JUMP2:  if (cpu_mem_rdy) begin
+            DBG_JUMP2:  begin
                             data_rd_dbg = jump_pc[15:8]; // ADDR high
-                            dbg_state_next = jump_halt ? DBG_HALT : DBG_RUN;
+                            if (cpu_mem_rdy) dbg_state_next = jump_halt ? DBG_HALT : DBG_RUN;
                         end
             default:    ;
         endcase

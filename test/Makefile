@@ -1,16 +1,16 @@
 TOP = tb_6502_sdram
 
 ROOT   = $(abspath $(dir $(firstword $(MAKEFILE_LIST)))/..)
-HDL_6502  = $(ROOT)/6502/hdl
+RTL_6502  = $(ROOT)/6502/rtl
 SDRAM_RTL = $(ROOT)/sdram/rtl
 RTL       = $(ROOT)/rtl
 MODELS    = $(ROOT)/sdram/models
 
 SRC = \
-    $(HDL_6502)/alu.sv \
-    $(HDL_6502)/control.sv \
-    $(HDL_6502)/decode.sv \
-    $(HDL_6502)/core.sv \
+    $(RTL_6502)/alu.sv \
+    $(RTL_6502)/control.sv \
+    $(RTL_6502)/decode.sv \
+    $(RTL_6502)/core.sv \
     $(SDRAM_RTL)/dual_master_sdram.sv \
     $(SDRAM_RTL)/sdram_core.sv \
     $(MODELS)/MT48LC8M16A2.sv \
@@ -29,7 +29,7 @@ compile:
 	    -Wall \
 	    -Wno-fatal \
 	    --trace-fst \
-	    -I$(HDL_6502) \
+	    -I$(RTL_6502) \
 	    $(SRC) \
 	    --top-module $(TOP)
 

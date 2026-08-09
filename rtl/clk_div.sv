@@ -12,7 +12,7 @@ module clk_div #(
     output logic rst_buf,       // buffered copy of rst_master
     output logic clk_div,       // divided clock, ticks every DIV cycles of clk_master
     output logic rst_div,       // resigter reset on divided clock
-    output logic clk_div_cycle, // high on clk_div cycles.
+    output logic clk_div_cycle  // high on clk_div cycles.
 );
 
     localparam int CNT_W = $clog2(DIV);
