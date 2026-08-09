@@ -4,13 +4,12 @@ module cpu_debug
 #(  parameter int N_DEBUG_REGS = 16
  )
 (
-    input logic clk_axi,
-    input logic rst_axi,
+    input logic clk,
+    input logic rst,
 
-    input logic clk_cpu,
-    input logic rst_cpu_ext, 
-    input logic cpu_cycle,
-    output logic halt,
+    input logic mem_rdy,        // memory is ready for transaction
+    output logic cpu_rdy,       // cpu is ready (unaffected by mem_rdy )
+    // actual rdy signal = cpu_rdy & mem_rdy
 
     output logic [15:0] addr,
     output logic [7:0] data_wr,
@@ -26,26 +25,26 @@ module cpu_debug
     (* mark_debug = "true" *) logic dbg_rdy, dbg_nmi, dbg_irq, dbg_rst;
     (* mark_debug = "true" *) logic sync, jam;
     (* mark_debug = "true" *) logic rst_cpu;
-    assign rst_cpu = rst_cpu_ext | dbg_rst;
+    assign rst_cpu = rst | dbg_rst;
 
     (* mark_debug = "true" *) logic [7:0] data_rd_dbg;
 
     core u_6502_core
     (
-    .clk    (clk_cpu),
+    .clk    (clk),
     .rst    (rst_cpu),
     .addr   (addr),
     .data_o (data_wr),
     .rw     (rw),
     .data_i (data_rd_dbg),
-    .ready  (dbg_rdy),
+    .ready  (cpu_mem_rdy),
     .nmi    (dbg_nmi),
     .irq    (dbg_irq),
     .sync   (sync),
     .jam    (jam)
     );
 
-
+    
     // writable registers
     (* mark_debug = "true" *) wire control_trig   = debug_wflag[1];   //trigger on write
     (* mark_debug = "true" *) wire dbg_run        = debug_w[1][0] & control_trig;
@@ -59,13 +58,17 @@ module cpu_debug
     assign dbg_rst      = debug_w[12][0];
     assign dbg_irq      = debug_w[12][1];
     assign dbg_nmi      = debug_w[12][2];
-    assign dbg_rdy      = 1; //debug_w[12][3];
+    assign dbg_rdy      = 1;
 
     (* mark_debug = "true" *) wire jump_trig      = debug_wflag[13];   //trigger on write
     (* mark_debug = "true" *) wire [15:0] jump_pc = debug_w[13][15:0];
 
+    logic halt;
+    assign cpu_rdy      = dbg_rdy & !halt;
+    wire cpu_mem_rdy      = cpu_rdy & mem_rdy;
+
     // readable registers
-    wire [31:0] status_reg = {26'b0, hit_bp, sync, jam, rst_cpu, halt, ~halt};
+    wire [31:0] status_reg = {26'b0, hit_bp, sync, jam, rst_cpu, halt, cpu_mem_rdy};
     assign debug_r[0] = status_reg;
     assign debug_r[1] = '0; // write-only control signals
     assign debug_r[2] = {16'b0, u_6502_core.pc};
@@ -95,20 +98,19 @@ module cpu_debug
     logic [6:0] dbg_state_next;
     logic jump_halt;
 
-    always_ff @(posedge clk_axi) begin
-        dbg_state <= dbg_state_next;
-
+    always_ff @(posedge clk) begin
         // remember if we we running or halted when we jump, and resume in that state
         if(jump_trig) jump_halt <= halt;
 
-        if(rst_axi) begin
+        dbg_state <= dbg_state_next;
+
+        if(rst) begin
             dbg_state <= DBG_HALT;
             jump_halt <= 0;
         end
     end
 
     (* mark_debug = "true" *) wire hit_bp = bp_set && (addr == bp);
-    wire i_cycle = sync & cpu_cycle;
 
     always_comb begin
         dbg_state_next = dbg_state;
@@ -117,21 +119,21 @@ module cpu_debug
 
         case(dbg_state)
             DBG_HALT:   halt = 1;
-            DBG_STEPI:  if(i_cycle) dbg_state_next = DBG_HALT;
-            DBG_STEPC:  if(cpu_cycle)  dbg_state_next = DBG_HALT;
+            DBG_STEPI:  if(sync & cpu_mem_rdy) dbg_state_next = DBG_HALT;
+            DBG_STEPC:  if(cpu_mem_rdy) dbg_state_next = DBG_HALT;
 
             // inject artifical jump by overridding data bus with JMP instruction:
-            DBG_JUMP0:  begin
-                            if (sync)       data_rd_dbg = 8'h4c; // JMP ABS
-                            if (i_cycle)    dbg_state_next = DBG_JUMP1;
+            DBG_JUMP0:  if (sync & cpu_mem_rdy) begin
+                            data_rd_dbg = 8'h4c; // JMP ABS
+                            dbg_state_next = DBG_JUMP1;
                         end
-            DBG_JUMP1:  begin
+            DBG_JUMP1:  if (cpu_mem_rdy) begin
                             data_rd_dbg = jump_pc[7:0]; // ADDR low
-                            if (cpu_cycle) dbg_state_next = DBG_JUMP2;
+                            dbg_state_next = DBG_JUMP2;
                         end
-            DBG_JUMP2:  begin
+            DBG_JUMP2:  if (cpu_mem_rdy) begin
                             data_rd_dbg = jump_pc[15:8]; // ADDR high
-                            if (cpu_cycle) dbg_state_next = jump_halt ? DBG_HALT : DBG_RUN;
+                            dbg_state_next = jump_halt ? DBG_HALT : DBG_RUN;
                         end
             default:    ;
         endcase

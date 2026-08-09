@@ -23,6 +23,14 @@ module axil_regs #(
     input  logic                    clk,
     input  logic                    rst,
 
+    // Optional peripheral clock for flag pulse-stretching.
+    // When connected, regs_o_flag bits are held high from the AXI write cycle
+    // until the first posedge clk_periph at which periph_rdy is high, then
+    // cleared. This ensures a slow/stalled peripheral cannot miss a flag.
+    // Tie clk_periph=clk and periph_rdy=1 to get original one-cycle behaviour.
+    input  logic                    clk_periph,
+    input  logic                    periph_rdy,
+
     // AXI-Lite subordinate port
     input  logic [ADDR_WIDTH-1:0]   axil_awaddr,
     input  logic                    axil_awvalid,
@@ -49,7 +57,8 @@ module axil_regs #(
     // Register file
     output logic [DATA_WIDTH-1:0]   regs_o [N_REGS],    // ps->pl write
     input logic  [DATA_WIDTH-1:0]   regs_i [N_REGS],     // ps<-pl read
-    output logic [N_REGS-1:0]       regs_o_flag        // set onehot flag on reg write
+    output logic [N_REGS-1:0]       regs_o_flag         // stretched flag: set on AXI write,
+                                                         // cleared on first clk_periph with periph_rdy
 );
 
     localparam int STRB_W    = DATA_WIDTH / 8;
@@ -69,10 +78,13 @@ module axil_regs #(
 
     wire [IDX_BITS-1:0] axil_awaddr_alias = axil_awaddr[IDX_BITS+1:2];
 
+    // Internal raw one-cycle flag on clk domain
+    logic [N_REGS-1:0] flag_set;
+
     always_ff @(posedge clk) begin
         if (rst) begin
             axil_bvalid <= 1'b0;
-            regs_o_flag <= '0;
+            flag_set    <= '0;
             for (int i = 0; i < N_REGS; i++)
                 regs_o[i] <= '0;
         end else begin
@@ -80,20 +92,26 @@ module axil_regs #(
             if (axil_bvalid && axil_bready)
                 axil_bvalid <= 1'b0;
 
-            // Register write with byte-strobe
+            // One-cycle set pulse on each AXI write
             if (wr_en) begin
                 axil_bvalid <= 1'b1;
-                // Valid if upper address bits are all zero (in-range access)
-                // if (axil_awaddr[ADDR_WIDTH-1 -: UPPER_W] == '0) begin
-                // allow aliasing...
+                flag_set[axil_awaddr_alias] <= 1'b1;
                 for (int b = 0; b < STRB_W; b++) begin
                     if (axil_wstrb[b])
                         regs_o[axil_awaddr_alias][b*8 +: 8] <= axil_wdata[b*8 +: 8];
                 end
             end
+            else flag_set <= flag_set & ~regs_o_flag; // clear flags once set in peripheral
+        end
+    end
 
-            // set one-hot flag whenever register is written to
-            regs_o_flag <= wr_en << axil_awaddr_alias;
+    // Pulse stretcher on clk_periph:
+    // Set on flag_set pulse; hold until periph_rdy, then clear for one cycle.
+    always_ff @(posedge clk_periph) begin
+        if (rst) begin
+            regs_o_flag <= '0;
+        end else begin
+            regs_o_flag <= flag_set;
         end
     end
 

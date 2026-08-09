@@ -1,0 +1,37 @@
+[*]
+[*] GTKWave Analyzer v3.3.116 (w)1999-2023 BSI
+[*] Sat Aug  8 18:55:06 2026
+[*]
+[dumpfile] "/home/jpdoane/6502_zynq/test/tb_6502_sdram.fst"
+[dumpfile_mtime] "Sat Aug  8 18:49:56 2026"
+[dumpfile_size] 310876
+[savefile] "/home/jpdoane/6502_zynq/test/sim.gtkw"
+[timestart] 118622000
+[size] 1920 993
+[pos] 1869 -83
+*-20.000000 123005000 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
+[treeopen] TOP.
+[treeopen] TOP.tb_6502_sdram.
+[treeopen] TOP.tb_6502_sdram.u_cpu.
+[treeopen] TOP.tb_6502_sdram.u_cpu.u_cpu_debug.
+[sst_width] 278
+[signals_width] 177
+[sst_expanded] 1
+[sst_vpaned_height] 294
+@28
+TOP.tb_6502_sdram.u_cpu.u_cpu_debug.u_6502_core.clk
+TOP.tb_6502_sdram.u_cpu.u_cpu_debug.u_6502_core.rst
+@2028
+^1 /home/jpdoane/6502_zynq/6502/inc/wavefilters/states.txt
+TOP.tb_6502_sdram.u_cpu.u_cpu_debug.u_6502_core.Tstate[9:0]
+@22
+TOP.tb_6502_sdram.u_cpu.u_cpu_debug.u_6502_core.addr[15:0]
+@28
+TOP.tb_6502_sdram.u_cpu.u_cpu_debug.u_6502_core.rw
+@23
+TOP.tb_6502_sdram.u_cpu.u_cpu_debug.u_6502_core.data_i[7:0]
+@22
+TOP.tb_6502_sdram.u_cpu.u_cpu_debug.u_6502_core.data_o[7:0]
+TOP.tb_6502_sdram.u_cpu.u_cpu_debug.u_6502_core.pc[15:0]
+[pattern_trace] 1
+[pattern_trace] 0

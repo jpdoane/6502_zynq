@@ -63,8 +63,6 @@ module zynq_6502
     // cpu is run on slower divided clock
     localparam CPU_CLK_DIV = 24;    
     logic clk_cpu;                  // ACLK / CPU_CLK_DIV divided clock
-    (* mark_debug = "true" *) logic cpu_clk_en;
-                                   // clk_cpu enable.  Pull this low to stall cpu
     (* mark_debug = "true" *) logic cpu_cycle;
                                     // high for cycles of clk_cpu.  use as enable for sdram interface
     logic rst_cpu_ps;               // reset from PS, registered on clk_cpu 
@@ -145,7 +143,7 @@ module zynq_6502
     wire rst_cpu_btn =  BTN[1];
     wire cpu_irq =      BTN[2];
     wire cpu_nmi =      BTN[3];
-    wire cpu_rdy =      1;
+    wire cpu_rdy = cpu_sdram_rdy & !cpu_halt;
 
     assign LED[3:0] =   debug_r[2][3:0]; // cpu addr...
 
@@ -157,11 +155,9 @@ module zynq_6502
         .rst_master (ARST),
         .clk_buf    (clk_axi),
         .rst_buf    (rst_axi),
-        .clk_div_en (cpu_clk_en),
         .clk_div    (clk_cpu),
         .rst_div    (rst_cpu_ps),
-        .cpu_cycle (cpu_cycle),
-        .cpu_stall (cpu_stall)
+        .clk_div_en (cpu_cycle)
     );
 
 
@@ -178,7 +174,7 @@ module zynq_6502
         .clk_cpu(clk_cpu),
         .rst_cpu_ext(rst_cpu_ext), 
         .cpu_cycle(cpu_cycle),
-        .halt(cpu_halt),
+        .cpu_rdy(cpu_rdy),
         .addr(addr_cpu),
         .data_wr(data_cpu_wr),
         .rw(cpu_rw),
@@ -187,7 +183,6 @@ module zynq_6502
         .debug_w(debug_w),
         .debug_wflag(debug_wflag)
     );
-    assign cpu_clk_en = cpu_sdram_rdy & !cpu_halt;
 
     // convert 8bit cpu bus to 32bit sdram bus
     logic[1:0] byte_sel, byte_sel_r;
