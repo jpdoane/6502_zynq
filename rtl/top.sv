@@ -41,93 +41,124 @@ module zynq_6502
     inout        FIXED_IO_ps_porb,
     inout        FIXED_IO_ps_srstb
 );
-    localparam int AXIL_ADDR_WIDTH  = 32;
-    localparam int SDRAM_COL_WIDTH  = 9;
-    localparam int SDRAM_ROW_WIDTH  = 13;
-    localparam int SDRAM_BANK_WIDTH = 2;
-    localparam int SDRAM_ADDR_WIDTH = SDRAM_BANK_WIDTH + SDRAM_COL_WIDTH + SDRAM_ROW_WIDTH + 1;
 
-    localparam int N_DEBUG_REGS = 16;
-    logic [31:0] debug_w[N_DEBUG_REGS];
-    logic [31:0] debug_r[N_DEBUG_REGS];
-    logic [N_DEBUG_REGS-1:0] debug_wflag;
+    // -----------------------------------------------------------------------
+    // Parameters
+    // -----------------------------------------------------------------------
+    localparam int  SDRAM_COL_WIDTH  = 9;
+    localparam int  SDRAM_ROW_WIDTH  = 13;
+    localparam int  SDRAM_BANK_WIDTH = 2;
+    localparam int  SDRAM_ADDR_WIDTH = SDRAM_BANK_WIDTH + SDRAM_COL_WIDTH
+                                     + SDRAM_ROW_WIDTH + 1; // 25
+    localparam int  DATA_WIDTH       = 32;
+    localparam int  WORD_LEN         = DATA_WIDTH / 8;
+    localparam int  N_DEBUG_REGS     = 16;
+    localparam int  CPU_CLK_DIV      = 24;
+    localparam real AXI_FREQ_MHZ     = 50.0;
+    localparam int  AXIL_ADDR_WIDTH  = 32;
 
-    // Clocks / resets
-    localparam real AXI_FREQ_MHZ   = 50.0;
 
+    // -----------------------------------------------------------------------
+    // Clock and reset
+    // -----------------------------------------------------------------------
     wire ACLK;                      // 50 MHz from FCLK_CLK1 (drives all PL logic)
     wire ARST;                      // active-high synchronous reset
-    wire clk_axi;                   // buffered ACLK
-    wire rst_axi;                   // registered ARST
+    logic clk_axi, clk_cpu, clk_div_cycle;
+    logic rst_axi, rst_cpu;
+    logic cpu_rdy, cpu_mem_rdy, clk_cpu_rdy;
 
-    // cpu is run on slower divided clock
-    localparam CPU_CLK_DIV = 24;    
-    logic clk_cpu;                  // ACLK / CPU_CLK_DIV divided clock
-    (* mark_debug = "true" *) logic cpu_cycle;
-                                    // high for cycles of clk_cpu.  use as enable for sdram interface
-    logic rst_cpu_ps;               // reset from PS, registered on clk_cpu 
-    (* mark_debug = "true" *) wire  rst_cpu_ext = rst_cpu_btn | rst_cpu_ps;
-                                    // reset cpu from PS or button
+    //  I/O buttons and leds
+    wire rst_sys =      BTN[0];
 
-    (* mark_debug = "true" *) logic cpu_halt;
+    clk_div 
+    #(
+        .DIV (CPU_CLK_DIV )
+    )
+    u_clk_div(
+        .clk_master (ACLK ),
+        .rst_master (ARST ),
+        .clk_buf    (clk_axi    ),
+        .rst_buf    (rst_axi    ),
+        .clk_div    (clk_cpu    ),
+        .rst_div    (rst_cpu    ),
+        .clk_div_cycle (clk_div_cycle )
+    );
 
-    // axil interface to dual_master_sdram
-    logic [31:0] axil_sdram_awaddr;
-    logic        axil_sdram_awvalid;
-    logic        axil_sdram_awready;
-    logic [31:0] axil_sdram_wdata;
-    logic [3:0]  axil_sdram_wstrb;
-    logic        axil_sdram_wvalid;
-    logic        axil_sdram_wready;
-    logic [1:0]  axil_sdram_bresp;
-    logic        axil_sdram_bvalid;
-    logic        axil_sdram_bready;
-    logic [31:0] axil_sdram_araddr;
-    logic        axil_sdram_arvalid;
-    logic        axil_sdram_arready;
-    logic [31:0] axil_sdram_rdata;
-    logic [1:0]  axil_sdram_rresp;
-    logic        axil_sdram_rvalid;
-    logic        axil_sdram_rready;
+    // -----------------------------------------------------------------------
+    // AXI-Lite: SDRAM port  (replaces Zynq M00_AXI_0)
+    // -----------------------------------------------------------------------
+    logic [SDRAM_ADDR_WIDTH-1:0] axil_sdram_awaddr;
+    logic                        axil_sdram_awvalid;
+    logic                        axil_sdram_awready;
+    logic [DATA_WIDTH-1:0]       axil_sdram_wdata;
+    logic [WORD_LEN-1:0]         axil_sdram_wstrb;
+    logic                        axil_sdram_wvalid;
+    logic                        axil_sdram_wready;
+    logic [1:0]                  axil_sdram_bresp;
+    logic                        axil_sdram_bvalid;
+    logic                        axil_sdram_bready;
+    logic [SDRAM_ADDR_WIDTH-1:0] axil_sdram_araddr;
+    logic                        axil_sdram_arvalid;
+    logic                        axil_sdram_arready;
+    logic [DATA_WIDTH-1:0]       axil_sdram_rdata;
+    logic [1:0]                  axil_sdram_rresp;
+    logic                        axil_sdram_rvalid;
+    logic                        axil_sdram_rready;
 
-    // axil interface to debug registers
-    logic [31:0] axil_reg_awaddr;
-    logic        axil_reg_awvalid;
-    logic        axil_reg_awready;
-    logic [31:0] axil_reg_wdata;
-    logic [3:0]  axil_reg_wstrb;
-    logic        axil_reg_wvalid;
-    logic        axil_reg_wready;
-    logic [1:0]  axil_reg_bresp;
-    logic        axil_reg_bvalid;
-    logic        axil_reg_bready;
-    logic [31:0] axil_reg_araddr;
-    logic        axil_reg_arvalid;
-    logic        axil_reg_arready;
-    logic [31:0] axil_reg_rdata;
-    logic [1:0]  axil_reg_rresp;
-    logic        axil_reg_rvalid;
-    logic        axil_reg_rready;
+    // -----------------------------------------------------------------------
+    // AXI-Lite: debug register port  (replaces Zynq M01_AXI_0)
+    // -----------------------------------------------------------------------
+    logic [AXIL_ADDR_WIDTH-1:0] axil_reg_awaddr;
+    logic                       axil_reg_awvalid;
+    logic                       axil_reg_awready;
+    logic [DATA_WIDTH-1:0]      axil_reg_wdata;
+    logic [WORD_LEN-1:0]        axil_reg_wstrb;
+    logic                       axil_reg_wvalid;
+    logic                       axil_reg_wready;
+    logic [1:0]                 axil_reg_bresp;
+    logic                       axil_reg_bvalid;
+    logic                       axil_reg_bready;
+    logic [AXIL_ADDR_WIDTH-1:0] axil_reg_araddr;
+    logic                       axil_reg_arvalid;
+    logic                       axil_reg_arready;
+    logic [DATA_WIDTH-1:0]      axil_reg_rdata;
+    logic [1:0]                 axil_reg_rresp;
+    logic                       axil_reg_rvalid;
+    logic                       axil_reg_rready;
 
-    // SDRAM control signals (cpu_sdram -> dual_master_sdram)
-    (* mark_debug = "true" *) logic [3:0]                  cpu_sdram_wr;
-    (* mark_debug = "true" *) logic [SDRAM_ADDR_WIDTH-1:0] cpu_sdram_addr;
-    (* mark_debug = "true" *) logic [31:0]                 cpu_sdram_write_data;
-    (* mark_debug = "true" *) logic [31:0]                 cpu_sdram_read_data;
-    (* mark_debug = "true" *) logic                        cpu_sdram_rdy;
+    // -----------------------------------------------------------------------
+    // Debug register arrays
+    // -----------------------------------------------------------------------
+    logic [31:0]             debug_w[N_DEBUG_REGS];
+    logic [31:0]             debug_r[N_DEBUG_REGS];
+    logic [N_DEBUG_REGS-1:0] debug_wflag;
 
-    // SDRAM control signals (dual_master_sdram -> sdram_core)
-    (* mark_debug = "true" *) logic [3:0]                     ctrl_wr;
-    (* mark_debug = "true" *) logic                           ctrl_rd;
-    (* mark_debug = "true" *) logic [SDRAM_ADDR_WIDTH-1:0]    ctrl_addr;
-    (* mark_debug = "true" *) logic [31:0]                    ctrl_write_data;
-    (* mark_debug = "true" *) logic                           ctrl_rdy;
-    (* mark_debug = "true" *) logic                           ctrl_rvalid;
-    (* mark_debug = "true" *) logic                           ctrl_wvalid;
-    (* mark_debug = "true" *) logic                           ctrl_error;
-    (* mark_debug = "true" *) logic [31:0]                    ctrl_read_data;
+    // -----------------------------------------------------------------------
+    // SDRAM portB signals (cpu_debug_sdram -> dual_master_sdram)
+    // -----------------------------------------------------------------------
+    logic [WORD_LEN-1:0]         cpu_sdram_wr;
+    logic [SDRAM_ADDR_WIDTH-1:0] cpu_sdram_addr;
+    logic [DATA_WIDTH-1:0]       cpu_sdram_write_data;
+    logic [DATA_WIDTH-1:0]       cpu_sdram_read_data;
+    logic                        cpu_sdram_rdy;
+    logic                        cpu_cycle;
 
-    // SDRAM device signals: sdram_core -> sdram_io
+    // -----------------------------------------------------------------------
+    // SDRAM controller signals (dual_master_sdram -> sdram_core)
+    // -----------------------------------------------------------------------
+    (* mark_debug = "true" *) logic [WORD_LEN-1:0]         ctrl_wr;
+    (* mark_debug = "true" *) logic                        ctrl_rd;
+    (* mark_debug = "true" *) logic [SDRAM_ADDR_WIDTH-1:0] ctrl_addr;
+    (* mark_debug = "true" *) logic [DATA_WIDTH-1:0]       ctrl_write_data;
+    (* mark_debug = "true" *) logic                        ctrl_rdy;
+    (* mark_debug = "true" *) logic                        ctrl_rvalid;
+    (* mark_debug = "true" *) logic                        ctrl_wvalid;
+    (* mark_debug = "true" *) logic                        ctrl_error;
+    (* mark_debug = "true" *) logic [DATA_WIDTH-1:0]       ctrl_read_data;
+
+    // -----------------------------------------------------------------------
+    // SDRAM device signals (sdram_core -> model)
+    // -----------------------------------------------------------------------
     logic        dev_cke;
     logic        dev_cs;
     logic [2:0]  dev_cmd;
@@ -138,109 +169,61 @@ module zynq_6502
     logic        dev_wr_en;
     logic [15:0] dev_read_data;
 
-    //  I/O buttons and leds
-    wire rst_sys =      BTN[0];
-    wire rst_cpu_btn =  BTN[1];
-    wire cpu_irq =      BTN[2];
-    wire cpu_nmi =      BTN[3];
-    wire cpu_rdy = cpu_sdram_rdy & !cpu_halt;
-
-    assign LED[3:0] =   debug_r[2][3:0]; // cpu addr...
-
-    // clock divider
-    clk_div #(
-        .DIV(24)
-    ) u_clk_div (
-        .clk_master (ACLK),
-        .rst_master (ARST),
-        .clk_buf    (clk_axi),
-        .rst_buf    (rst_axi),
-        .clk_div    (clk_cpu),
-        .rst_div    (rst_cpu_ps),
-        .clk_div_en (cpu_cycle)
+    // -----------------------------------------------------------------------
+    // DUT: cpu_debug_sdram
+    // -----------------------------------------------------------------------
+    cpu_debug_sdram #(
+        .N_DEBUG_REGS   (N_DEBUG_REGS),
+        .SDRAM_ADDR_WIDTH(SDRAM_ADDR_WIDTH)
+    ) u_cpu (
+        .clk             (clk_cpu),
+        .rst             (rst_cpu),
+        .sdram_wr        (cpu_sdram_wr),
+        .sdram_addr      (cpu_sdram_addr),
+        .sdram_write_data(cpu_sdram_write_data),
+        .sdram_read_data (cpu_sdram_read_data),
+        .sdram_rdy       (cpu_sdram_rdy),
+        .cpu_rdy         (cpu_rdy),
+        .cpu_mem_rdy     (cpu_mem_rdy),
+        .debug_r         (debug_r),
+        .debug_w         (debug_w),
+        .debug_wflag     (debug_wflag)
     );
 
+    assign clk_cpu_rdy = clk_div_cycle & cpu_rdy;
 
-    //cpu
-    (* mark_debug = "true" *) logic [15:0] addr_cpu;
-    (* mark_debug = "true" *) logic [7:0] data_cpu_rd, data_cpu_wr;
-    (* mark_debug = "true" *) logic cpu_rw;
-
-    cpu_debug #(
-        .N_DEBUG_REGS(N_DEBUG_REGS)
-    ) u_cpu_debug (
-        .clk_axi(clk_axi),
-        .rst_axi(rst_axi),
-        .clk_cpu(clk_cpu),
-        .rst_cpu_ext(rst_cpu_ext), 
-        .cpu_cycle(cpu_cycle),
-        .cpu_rdy(cpu_rdy),
-        .addr(addr_cpu),
-        .data_wr(data_cpu_wr),
-        .rw(cpu_rw),
-        .data_rd(data_cpu_rd),
-        .debug_r(debug_r),
-        .debug_w(debug_w),
-        .debug_wflag(debug_wflag)
-    );
-
-    // convert 8bit cpu bus to 32bit sdram bus
-    logic[1:0] byte_sel, byte_sel_r;
-    always_ff @(posedge clk_cpu) byte_sel_r <= byte_sel;
-
-    assign cpu_sdram_write_data = {data_cpu_wr,data_cpu_wr,data_cpu_wr,data_cpu_wr};
-    assign cpu_sdram_addr = {addr_cpu[15:2], 2'b0};
-    assign byte_sel = addr_cpu[1:0];
-    always_comb begin
-        case (byte_sel_r)
-            2'b00: data_cpu_rd = cpu_sdram_read_data[ 7: 0];
-            2'b01: data_cpu_rd = cpu_sdram_read_data[15: 8];
-            2'b10: data_cpu_rd = cpu_sdram_read_data[23:16];
-            2'b11: data_cpu_rd = cpu_sdram_read_data[31:24];
-        endcase
-
-        if (cpu_rw) cpu_sdram_wr = '0;
-        else    case (byte_sel)
-                    2'b00: cpu_sdram_wr = 4'b0001;
-                    2'b01: cpu_sdram_wr = 4'b0010;
-                    2'b10: cpu_sdram_wr = 4'b0100;
-                    2'b11: cpu_sdram_wr = 4'b1000;
-                endcase
-    end
-
+    // -----------------------------------------------------------------------
+    // DUT: dual_master_sdram
+    // -----------------------------------------------------------------------
     dual_master_sdram #(
         .ADDR_WIDTH(SDRAM_ADDR_WIDTH),
-        .DATA_WIDTH(32)
+        .DATA_WIDTH(DATA_WIDTH)
     ) u_dual_master (
-        .clk(clk_axi),
-        .rst(rst_axi),
-        .axil_awaddr (axil_sdram_awaddr[SDRAM_ADDR_WIDTH-1:0]),
-        .axil_awvalid(axil_sdram_awvalid),
-        .axil_awready(axil_sdram_awready),
-        .axil_wdata  (axil_sdram_wdata),
-        .axil_wstrb  (axil_sdram_wstrb),
-        .axil_wvalid (axil_sdram_wvalid),
-        .axil_wready (axil_sdram_wready),
-        .axil_bresp  (axil_sdram_bresp),
-        .axil_bvalid (axil_sdram_bvalid),
-        .axil_bready (axil_sdram_bready),
-        .axil_araddr (axil_sdram_araddr[SDRAM_ADDR_WIDTH-1:0]),
-        .axil_arvalid(axil_sdram_arvalid),
-        .axil_arready(axil_sdram_arready),
-        .axil_rdata  (axil_sdram_rdata),
-        .axil_rresp  (axil_sdram_rresp),
-        .axil_rvalid (axil_sdram_rvalid),
-        .axil_rready (axil_sdram_rready),
-
-        // cpu memory port
-        .portB_en        (cpu_cycle),       // every cycle of cpu is a memopry transaction
-        .portB_wr        (cpu_sdram_wr),
-        .portB_addr      (cpu_sdram_addr),
-        .portB_write_data(cpu_sdram_write_data),
-        .portB_read_data (cpu_sdram_read_data),
-        .portB_rdy       (cpu_sdram_rdy),
-
-        // SDRAM controller port
+        .clk              (clk_axi),
+        .rst              (rst_axi),
+        .axil_awaddr      (axil_sdram_awaddr),
+        .axil_awvalid     (axil_sdram_awvalid),
+        .axil_awready     (axil_sdram_awready),
+        .axil_wdata       (axil_sdram_wdata),
+        .axil_wstrb       (axil_sdram_wstrb),
+        .axil_wvalid      (axil_sdram_wvalid),
+        .axil_wready      (axil_sdram_wready),
+        .axil_bresp       (axil_sdram_bresp),
+        .axil_bvalid      (axil_sdram_bvalid),
+        .axil_bready      (axil_sdram_bready),
+        .axil_araddr      (axil_sdram_araddr),
+        .axil_arvalid     (axil_sdram_arvalid),
+        .axil_arready     (axil_sdram_arready),
+        .axil_rdata       (axil_sdram_rdata),
+        .axil_rresp       (axil_sdram_rresp),
+        .axil_rvalid      (axil_sdram_rvalid),
+        .axil_rready      (axil_sdram_rready),
+        .portB_en         (clk_cpu_rdy),
+        .portB_wr         (cpu_sdram_wr),
+        .portB_addr       (cpu_sdram_addr),
+        .portB_write_data (cpu_sdram_write_data),
+        .portB_read_data  (cpu_sdram_read_data),
+        .portB_rdy        (cpu_sdram_rdy),
         .sdram_ctrl_wr        (ctrl_wr),
         .sdram_ctrl_rd        (ctrl_rd),
         .sdram_ctrl_addr      (ctrl_addr),
@@ -253,15 +236,16 @@ module zynq_6502
     );
 
     // -----------------------------------------------------------------------
-    // SDRAM controller
+    // DUT: sdram_core
     // -----------------------------------------------------------------------
     sdram_core #(
         .FREQ_MHZ   (AXI_FREQ_MHZ),
-        .DATA_WIDTH (32),
+        .DATA_WIDTH (DATA_WIDTH),
         .ADDR_WIDTH (SDRAM_ADDR_WIDTH),
         .COL_WIDTH  (SDRAM_COL_WIDTH),
         .ROW_WIDTH  (SDRAM_ROW_WIDTH),
-        .BANK_WIDTH (SDRAM_BANK_WIDTH)
+        .BANK_WIDTH (SDRAM_BANK_WIDTH),
+        .CAS_LATENCY(2)
     ) u_sdram_core (
         .clk            (clk_axi),
         .rst            (rst_axi),
@@ -389,6 +373,8 @@ module zynq_6502
     ) u_debug_regs (
     .clk(clk_axi),
     .rst(rst_axi),
+    .clk_periph(clk_cpu),
+    .periph_rdy(cpu_rdy),
     .axil_awaddr(axil_reg_awaddr),
     .axil_awvalid(axil_reg_awvalid),
     .axil_awready(axil_reg_awready),
@@ -410,7 +396,5 @@ module zynq_6502
     .regs_i(debug_r),
     .regs_o_flag(debug_wflag)
 );
-
-
 
 endmodule

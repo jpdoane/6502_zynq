@@ -19,7 +19,7 @@ ILA_DEBUG = 1 #set to nonzero to insert ila
 
 # PL RTL sources
 SDRAM_RTL = $(ROOT)/sdram/rtl
-6502_RTL = $(ROOT)/6502/hdl
+6502_RTL = $(ROOT)/6502/rtl
 6502_ZYNQ_RTL = $(ROOT)/rtl
 
 RTL_FILES  = $(6502_RTL)/alu.sv
@@ -30,10 +30,10 @@ RTL_FILES += $(6502_RTL)/decode.sv
 RTL_FILES += $(SDRAM_RTL)/dual_master_sdram.sv
 RTL_FILES += $(SDRAM_RTL)/sdram_core.sv
 RTL_FILES += $(SDRAM_RTL)/sdram_io.sv
+RTL_FILES += $(6502_ZYNQ_RTL)/cpu_debug_sdram.sv
 RTL_FILES += $(6502_ZYNQ_RTL)/cpu_debug.sv
 RTL_FILES += $(6502_ZYNQ_RTL)/clk_div.sv
 RTL_FILES += $(6502_ZYNQ_RTL)/axil_regs.sv
-RTL_FILES += $(6502_ZYNQ_RTL)/cpu_sdram.sv
 RTL_FILES += $(6502_ZYNQ_RTL)/top.sv
 
 # constraints

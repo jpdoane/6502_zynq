@@ -46,7 +46,7 @@ module tb_6502_sdram;
     // -----------------------------------------------------------------------
     // Clock and reset
     // -----------------------------------------------------------------------
-    logic clk_master, clk_axi, clk_cpu, clk_cpu_en;
+    logic clk_master, clk_axi, clk_cpu, clk_div_cycle;
     logic rst_master, rst_axi, rst_cpu;
     logic cpu_rdy, cpu_mem_rdy, clk_cpu_rdy;
 
@@ -69,7 +69,7 @@ module tb_6502_sdram;
         .rst_buf    (rst_axi    ),
         .clk_div    (clk_cpu    ),
         .rst_div    (rst_cpu    ),
-        .clk_div_cycle (clk_cpu_en )
+        .clk_div_cycle (clk_div_cycle )
     );
 
     // -----------------------------------------------------------------------
@@ -180,7 +180,7 @@ module tb_6502_sdram;
         .debug_wflag     (debug_wflag)
     );
 
-    assign clk_cpu_rdy = clk_cpu_en & cpu_rdy;
+    assign clk_cpu_rdy = clk_div_cycle & cpu_rdy;
 
     // -----------------------------------------------------------------------
     // DUT: dual_master_sdram

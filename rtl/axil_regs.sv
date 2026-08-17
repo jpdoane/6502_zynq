@@ -70,7 +70,7 @@ module axil_regs #(
     // -----------------------------------------------------------------------
 
     // Accept write when both address and data are valid simultaneously.
-    wire wr_en = axil_awvalid & axil_wvalid;
+    (* mark_debug = "true" *) wire wr_en = axil_awvalid & axil_wvalid;
 
     assign axil_awready = wr_en;
     assign axil_wready  = wr_en;
@@ -79,7 +79,7 @@ module axil_regs #(
     wire [IDX_BITS-1:0] axil_awaddr_alias = axil_awaddr[IDX_BITS+1:2];
 
     // Internal raw one-cycle flag on clk domain
-    logic [N_REGS-1:0] flag_set;
+    (* mark_debug = "true" *) logic [N_REGS-1:0] flag_set;
 
     always_ff @(posedge clk) begin
         if (rst) begin

@@ -387,9 +387,8 @@ class CPU6502Debugger(cmd.Cmd):
             data = self._read_mem_block(addr, length)
             print(f"\nMemory dump from {addr:04X}:")
             for i in range(0, len(data), 16):
-                hex_str = ' '.join(f'{b:02X}' for b in data[i:i+16])
-                ascii_str = ''.join(chr(b) if 32 <= b < 127 else '.' for b in data[i:i+16])
-                print(f"{addr + i:04X}:  {hex_str:<48}  {ascii_str}")
+                hex_str = ' '.join(f'{b:08X}' for b in data[i:i+16])
+                print(f"{addr + i:04X}:  {hex_str:<48}")
             print()
         except ValueError:
             print("Error: Invalid address/length format")
@@ -602,9 +601,12 @@ def main():
         # Load ROM file if provided
         if args.romfile:
             if os.path.exists(args.romfile):
-                print(f'Loading ROM from {args.romfile}')
+                print(f'Loading ROM from {args.romfile} to 0x{debugger.cpu_mem_base:08X}')
                 try:
                     xsct.write_file(debugger.cpu_mem_base, args.romfile)
+
+                    debugger.do_read("0 16")
+
                 except Exception as e:
                     print(f'Error loading ROM: {e}\n')
             else:
