@@ -63,8 +63,7 @@ module zynq_6502
     // cpu is run on slower divided clock
     localparam CPU_CLK_DIV = 24;    
     logic clk_cpu;                  // ACLK / CPU_CLK_DIV divided clock
-    (* mark_debug = "true" *) logic cpu_clk_en;
-                                   // clk_cpu enable.  Pull this low to stall cpu
+    (* mark_debug = "true" *) logic cpu_stall;
     (* mark_debug = "true" *) logic cpu_cycle;
                                     // high for cycles of clk_cpu.  use as enable for sdram interface
     logic rst_cpu_ps;               // reset from PS, registered on clk_cpu 
@@ -73,50 +72,89 @@ module zynq_6502
 
     (* mark_debug = "true" *) logic cpu_halt;
 
-    // axil interface to dual_master_sdram
-    logic [31:0] axil_sdram_awaddr;
-    logic        axil_sdram_awvalid;
-    logic        axil_sdram_awready;
-    logic [31:0] axil_sdram_wdata;
-    logic [3:0]  axil_sdram_wstrb;
-    logic        axil_sdram_wvalid;
-    logic        axil_sdram_wready;
-    logic [1:0]  axil_sdram_bresp;
-    logic        axil_sdram_bvalid;
-    logic        axil_sdram_bready;
-    logic [31:0] axil_sdram_araddr;
-    logic        axil_sdram_arvalid;
-    logic        axil_sdram_arready;
-    logic [31:0] axil_sdram_rdata;
-    logic [1:0]  axil_sdram_rresp;
-    logic        axil_sdram_rvalid;
-    logic        axil_sdram_rready;
+    // axil interface to sdram
+    logic [SDRAM_ADDR_WIDTH-1:0] sdram_awaddr;
+    logic        sdram_awvalid;
+    logic        sdram_awready;
+    logic [31:0] sdram_wdata;
+    logic [3:0]  sdram_wstrb;
+    logic        sdram_wvalid;
+    logic        sdram_wready;
+    logic [1:0]  sdram_bresp;
+    logic        sdram_bvalid;
+    logic        sdram_bready;
+    logic [SDRAM_ADDR_WIDTH-1:0] sdram_araddr;
+    logic        sdram_arvalid;
+    logic        sdram_arready;
+    logic [31:0] sdram_rdata;
+    logic [1:0]  sdram_rresp;
+    logic        sdram_rvalid;
+    logic        sdram_rready;
+
+    // axil interface to cpu
+    logic [SDRAM_ADDR_WIDTH-1:0] cpu_awaddr;
+    logic        cpu_awvalid;
+    logic        cpu_awready;
+    logic [31:0] cpu_wdata;
+    logic [3:0]  cpu_wstrb;
+    logic        cpu_wvalid;
+    logic        cpu_wready;
+    logic [1:0]  cpu_bresp;
+    logic        cpu_bvalid;
+    logic        cpu_bready;
+    logic [SDRAM_ADDR_WIDTH-1:0] cpu_araddr;
+    logic        cpu_arvalid;
+    logic        cpu_arready;
+    logic [31:0] cpu_rdata;
+    logic [1:0]  cpu_rresp;
+    logic        cpu_rvalid;
+    logic        cpu_rready;
+
+    // axil interface to PS
+    logic [SDRAM_ADDR_WIDTH-1:0] ps_awaddr;
+    logic        ps_awvalid;
+    logic        ps_awready;
+    logic [31:0] ps_wdata;
+    logic [3:0]  ps_wstrb;
+    logic        ps_wvalid;
+    logic        ps_wready;
+    logic [1:0]  ps_bresp;
+    logic        ps_bvalid;
+    logic        ps_bready;
+    logic [SDRAM_ADDR_WIDTH-1:0] ps_araddr;
+    logic        ps_arvalid;
+    logic        ps_arready;
+    logic [31:0] ps_rdata;
+    logic [1:0]  ps_rresp;
+    logic        ps_rvalid;
+    logic        ps_rready;
 
     // axil interface to debug registers
-    logic [31:0] axil_reg_awaddr;
-    logic        axil_reg_awvalid;
-    logic        axil_reg_awready;
-    logic [31:0] axil_reg_wdata;
-    logic [3:0]  axil_reg_wstrb;
-    logic        axil_reg_wvalid;
-    logic        axil_reg_wready;
-    logic [1:0]  axil_reg_bresp;
-    logic        axil_reg_bvalid;
-    logic        axil_reg_bready;
-    logic [31:0] axil_reg_araddr;
-    logic        axil_reg_arvalid;
-    logic        axil_reg_arready;
-    logic [31:0] axil_reg_rdata;
-    logic [1:0]  axil_reg_rresp;
-    logic        axil_reg_rvalid;
-    logic        axil_reg_rready;
+    logic [SDRAM_ADDR_WIDTH-1:0] reg_awaddr;
+    logic        reg_awvalid;
+    logic        reg_awready;
+    logic [31:0] reg_wdata;
+    logic [3:0]  reg_wstrb;
+    logic        reg_wvalid;
+    logic        reg_wready;
+    logic [1:0]  reg_bresp;
+    logic        reg_bvalid;
+    logic        reg_bready;
+    logic [SDRAM_ADDR_WIDTH-1:0] reg_araddr;
+    logic        reg_arvalid;
+    logic        reg_arready;
+    logic [31:0] reg_rdata;
+    logic [1:0]  reg_rresp;
+    logic        reg_rvalid;
+    logic        reg_rready;
 
     // SDRAM control signals (cpu_sdram -> dual_master_sdram)
     (* mark_debug = "true" *) logic [3:0]                  cpu_sdram_wr;
     (* mark_debug = "true" *) logic [SDRAM_ADDR_WIDTH-1:0] cpu_sdram_addr;
     (* mark_debug = "true" *) logic [31:0]                 cpu_sdram_write_data;
     (* mark_debug = "true" *) logic [31:0]                 cpu_sdram_read_data;
-    (* mark_debug = "true" *) logic                        cpu_sdram_rdy;
+    (* mark_debug = "true" *) logic                        cpu_sdram_complete;
+    (* mark_debug = "true" *) logic                        cpu_sdram_err;
 
     // SDRAM control signals (dual_master_sdram -> sdram_core)
     (* mark_debug = "true" *) logic [3:0]                     ctrl_wr;
@@ -157,13 +195,10 @@ module zynq_6502
         .rst_master (ARST),
         .clk_buf    (clk_axi),
         .rst_buf    (rst_axi),
-        .clk_div_en (cpu_clk_en),
         .clk_div    (clk_cpu),
         .rst_div    (rst_cpu_ps),
-        .cpu_cycle (cpu_cycle),
-        .cpu_stall (cpu_stall)
+        .clk_div_cycle (cpu_cycle)
     );
-
 
     //cpu
     (* mark_debug = "true" *) logic [15:0] addr_cpu;
@@ -178,6 +213,7 @@ module zynq_6502
         .clk_cpu(clk_cpu),
         .rst_cpu_ext(rst_cpu_ext), 
         .cpu_cycle(cpu_cycle),
+        .ready(cpu_ready),
         .halt(cpu_halt),
         .addr(addr_cpu),
         .data_wr(data_cpu_wr),
@@ -187,82 +223,141 @@ module zynq_6502
         .debug_w(debug_w),
         .debug_wflag(debug_wflag)
     );
-    assign cpu_clk_en = cpu_sdram_rdy & !cpu_halt;
+    assign cpu_rdy = !cpu_halt || !cpu_sdram_complete;
 
-    // convert 8bit cpu bus to 32bit sdram bus
-    logic[1:0] byte_sel, byte_sel_r;
-    always_ff @(posedge clk_cpu) byte_sel_r <= byte_sel;
 
-    assign cpu_sdram_write_data = {data_cpu_wr,data_cpu_wr,data_cpu_wr,data_cpu_wr};
-    assign cpu_sdram_addr = {addr_cpu[15:2], 2'b0};
-    assign byte_sel = addr_cpu[1:0];
-    always_comb begin
-        case (byte_sel_r)
-            2'b00: data_cpu_rd = cpu_sdram_read_data[ 7: 0];
-            2'b01: data_cpu_rd = cpu_sdram_read_data[15: 8];
-            2'b10: data_cpu_rd = cpu_sdram_read_data[23:16];
-            2'b11: data_cpu_rd = cpu_sdram_read_data[31:24];
-        endcase
+    cpu_ram_axil #(
+        .ADDR_WIDTH(ADDR_WIDTH),
+        .BASE_ADDR(BASE_ADDR)
+    ) u_cpu_ram_axil (
+        .clk(clk_axi),
+        .rst(rst_axi),
+        .clk_cpu(clk_cpu),
+        .cpu_valid(cpu_cycle),
+        .addr(addr_cpu),
+        .rw(cpu_rw),
+        .data_wr(data_cpu_wr),
+        .data_rd(data_cpu_rd),
+        .transaction_error(cpu_sdram_err),
+        .transaction_complete(cpu_sdram_complete),
+        .awaddr(cpu_awaddr[SDRAM_ADDR_WIDTH-1:0]),
+        .awvalid(cpu_awvalid),
+        .awready(cpu_awready),
+        .wdata(cpu_wdata),
+        .wstrb(cpu_wstrb),
+        .wvalid(cpu_wvalid),
+        .wready(cpu_wready),
+        .bresp(cpu_bresp),
+        .bvalid(cpu_bvalid),
+        .bready(cpu_bready),
+        .araddr(cpu_araddr),
+        .arvalid(cpu_arvalid),
+        .arready(cpu_arready),
+        .rdata(cpu_rdata),
+        .rresp(cpu_rresp),
+        .rvalid(cpu_rvalid),
+        .rready(cpu_rready)
+    );
+    
 
-        if (cpu_rw) cpu_sdram_wr = '0;
-        else    case (byte_sel)
-                    2'b00: cpu_sdram_wr = 4'b0001;
-                    2'b01: cpu_sdram_wr = 4'b0010;
-                    2'b10: cpu_sdram_wr = 4'b0100;
-                    2'b11: cpu_sdram_wr = 4'b1000;
-                endcase
-    end
-
-    dual_master_sdram #(
+    dual_master_axil #(
         .ADDR_WIDTH(SDRAM_ADDR_WIDTH),
-        .DATA_WIDTH(32)
     ) u_dual_master (
         .clk(clk_axi),
         .rst(rst_axi),
-        .axil_awaddr (axil_sdram_awaddr[SDRAM_ADDR_WIDTH-1:0]),
-        .axil_awvalid(axil_sdram_awvalid),
-        .axil_awready(axil_sdram_awready),
-        .axil_wdata  (axil_sdram_wdata),
-        .axil_wstrb  (axil_sdram_wstrb),
-        .axil_wvalid (axil_sdram_wvalid),
-        .axil_wready (axil_sdram_wready),
-        .axil_bresp  (axil_sdram_bresp),
-        .axil_bvalid (axil_sdram_bvalid),
-        .axil_bready (axil_sdram_bready),
-        .axil_araddr (axil_sdram_araddr[SDRAM_ADDR_WIDTH-1:0]),
-        .axil_arvalid(axil_sdram_arvalid),
-        .axil_arready(axil_sdram_arready),
-        .axil_rdata  (axil_sdram_rdata),
-        .axil_rresp  (axil_sdram_rresp),
-        .axil_rvalid (axil_sdram_rvalid),
-        .axil_rready (axil_sdram_rready),
-
-        // cpu memory port
-        .portB_en        (cpu_cycle),       // every cycle of cpu is a memopry transaction
-        .portB_wr        (cpu_sdram_wr),
-        .portB_addr      (cpu_sdram_addr),
-        .portB_write_data(cpu_sdram_write_data),
-        .portB_read_data (cpu_sdram_read_data),
-        .portB_rdy       (cpu_sdram_rdy),
-
-        // SDRAM controller port
-        .sdram_ctrl_wr        (ctrl_wr),
-        .sdram_ctrl_rd        (ctrl_rd),
-        .sdram_ctrl_addr      (ctrl_addr),
-        .sdram_ctrl_write_data(ctrl_write_data),
-        .sdram_ctrl_rdy       (ctrl_rdy),
-        .sdram_ctrl_rvalid    (ctrl_rvalid),
-        .sdram_ctrl_wvalid    (ctrl_wvalid),
-        .sdram_ctrl_error     (ctrl_error),
-        .sdram_ctrl_read_data (ctrl_read_data)
+        .awaddrM0  (ps_awaddr),
+        .awvalidM0 (ps_awvalid),
+        .awreadyM0 (ps_awready),
+        .wdataM0   (ps_wdata),
+        .wstrbM0   (ps_wstrb),
+        .wvalidM0  (ps_wvalid),
+        .wreadyM0  (ps_wready),
+        .brespM0   (ps_bresp),
+        .bvalidM0  (ps_bvalid),
+        .breadyM0  (ps_bready),
+        .araddrM0  (ps_araddr),
+        .arvalidM0 (ps_arvalid),
+        .arreadyM0 (ps_arready),
+        .rdataM0   (ps_rdata),
+        .rrespM0   (ps_rresp),
+        .rvalidM0  (ps_rvalid),
+        .rreadyM0  (ps_rready),
+        .awaddrM1  (cpu_awaddr),
+        .awvalidM1 (cpu_awvalid),
+        .awreadyM1 (cpu_awready),
+        .wdataM1   (cpu_wdata),
+        .wstrbM1   (cpu_wstrb),
+        .wvalidM1  (cpu_wvalid),
+        .wreadyM1  (cpu_wready),
+        .brespM1   (cpu_bresp),
+        .bvalidM1  (cpu_bvalid),
+        .breadyM1  (cpu_bready),
+        .araddrM1  (cpu_araddr),
+        .arvalidM1 (cpu_arvalid),
+        .arreadyM1 (cpu_arready),
+        .rdataM1   (cpu_rdata),
+        .rrespM1   (cpu_rresp),
+        .rvalidM1  (cpu_rvalid),
+        .rreadyM1  (cpu_rready),
+        .awaddrS0  (sdram_awaddr),
+        .awvalidS0 (sdram_awvalid),
+        .awreadyS0 (sdram_awready),
+        .wdataS0   (sdram_wdata),
+        .wstrbS0   (sdram_wstrb),
+        .wvalidS0  (sdram_wvalid),
+        .wreadyS0  (sdram_wready),
+        .brespS0   (sdram_bresp),
+        .bvalidS0  (sdram_bvalid),
+        .breadyS0  (sdram_bready),
+        .araddrS0  (sdram_araddr),
+        .arvalidS0 (sdram_arvalid),
+        .arreadyS0 (sdram_arready),
+        .rdataS0   (sdram_rdata),
+        .rrespS0   (sdram_rresp),
+        .rvalidS0  (sdram_rvalid),
+        .rreadyS0  (sdram_rready),
     );
+
+    axil_sdram #(
+        .ADDR_WIDTH(ADDR_WIDTH)
+    ) u_axil_sdram (
+        .clk_axi(clk_axi),
+        .rst_axi(rst_axi),
+        .axil_awaddr(sdram_awaddr),
+        .axil_awvalid(sdram_awvalid),
+        .axil_awready(sdram_awready),
+        .axil_wdata(sdram_wdata),
+        .axil_wstrb(sdram_wstrb),
+        .axil_wvalid(sdram_wvalid),
+        .axil_wready(sdram_wready),
+        .axil_bresp(sdram_bresp),
+        .axil_bvalid(sdram_bvalid),
+        .axil_bready(sdram_bready),
+        .axil_araddr(sdram_araddr),
+        .axil_arvalid(sdram_arvalid),
+        .axil_arready(sdram_arready),
+        .axil_rdata(sdram_rdata),
+        .axil_rresp(sdram_rresp),
+        .axil_rvalid(sdram_rvalid),
+        .axil_rready(sdram_rready),
+        .ctrl_wr(ctrl_wr),
+        .ctrl_rd(ctrl_rd),
+        .ctrl_addr(ctrl_addr),
+        .ctrl_write_data(ctrl_write_data),
+        .ctrl_rdy(ctrl_rdy),
+        .ctrl_rvalid(ctrl_rvalid),
+        .ctrl_wvalid(ctrl_wvalid),
+        .ctrl_error(ctrl_error),
+        .ctrl_read_data(ctrl_read_data)
+    );
+    
+    
 
     // -----------------------------------------------------------------------
     // SDRAM controller
     // -----------------------------------------------------------------------
     sdram_core #(
         .FREQ_MHZ   (AXI_FREQ_MHZ),
-        .DATA_WIDTH (32),
         .ADDR_WIDTH (SDRAM_ADDR_WIDTH),
         .COL_WIDTH  (SDRAM_COL_WIDTH),
         .ROW_WIDTH  (SDRAM_ROW_WIDTH),
@@ -324,42 +419,42 @@ module zynq_6502
         .FIXED_IO_ps_srstb(FIXED_IO_ps_srstb),
 
         // M00_AXI_0 -> dual_master_sdram
-        .M00_AXI_0_araddr (axil_sdram_araddr),
-        .M00_AXI_0_arready(axil_sdram_arready),
-        .M00_AXI_0_arvalid(axil_sdram_arvalid),
-        .M00_AXI_0_awaddr (axil_sdram_awaddr),
-        .M00_AXI_0_awready(axil_sdram_awready),
-        .M00_AXI_0_awvalid(axil_sdram_awvalid),
-        .M00_AXI_0_bready (axil_sdram_bready),
-        .M00_AXI_0_bresp  (axil_sdram_bresp),
-        .M00_AXI_0_bvalid (axil_sdram_bvalid),
-        .M00_AXI_0_rdata  (axil_sdram_rdata),
-        .M00_AXI_0_rready (axil_sdram_rready),
-        .M00_AXI_0_rresp  (axil_sdram_rresp),
-        .M00_AXI_0_rvalid (axil_sdram_rvalid),
-        .M00_AXI_0_wdata  (axil_sdram_wdata),
-        .M00_AXI_0_wready (axil_sdram_wready),
-        .M00_AXI_0_wstrb  (axil_sdram_wstrb),
-        .M00_AXI_0_wvalid (axil_sdram_wvalid),
+        .M00_AXI_0_araddr (ps_araddr),
+        .M00_AXI_0_arready(ps_arready),
+        .M00_AXI_0_arvalid(ps_arvalid),
+        .M00_AXI_0_awaddr (ps_awaddr),
+        .M00_AXI_0_awready(ps_awready),
+        .M00_AXI_0_awvalid(ps_awvalid),
+        .M00_AXI_0_bready (ps_bready),
+        .M00_AXI_0_bresp  (ps_bresp),
+        .M00_AXI_0_bvalid (ps_bvalid),
+        .M00_AXI_0_rdata  (ps_rdata),
+        .M00_AXI_0_rready (ps_rready),
+        .M00_AXI_0_rresp  (ps_rresp),
+        .M00_AXI_0_rvalid (ps_rvalid),
+        .M00_AXI_0_wdata  (ps_wdata),
+        .M00_AXI_0_wready (ps_wready),
+        .M00_AXI_0_wstrb  (ps_wstrb),
+        .M00_AXI_0_wvalid (ps_wvalid),
 
         // M01_AXI_0 -> debug regs
-        .M01_AXI_0_araddr (axil_reg_araddr),
-        .M01_AXI_0_arready(axil_reg_arready),
-        .M01_AXI_0_arvalid(axil_reg_arvalid),
-        .M01_AXI_0_awaddr (axil_reg_awaddr),
-        .M01_AXI_0_awready(axil_reg_awready),
-        .M01_AXI_0_awvalid(axil_reg_awvalid),
-        .M01_AXI_0_bready (axil_reg_bready),
-        .M01_AXI_0_bresp  (axil_reg_bresp),
-        .M01_AXI_0_bvalid (axil_reg_bvalid),
-        .M01_AXI_0_rdata  (axil_reg_rdata),
-        .M01_AXI_0_rready (axil_reg_rready),
-        .M01_AXI_0_rresp  (axil_reg_rresp),
-        .M01_AXI_0_rvalid (axil_reg_rvalid),
-        .M01_AXI_0_wdata  (axil_reg_wdata),
-        .M01_AXI_0_wready (axil_reg_wready),
-        .M01_AXI_0_wstrb  (axil_reg_wstrb),
-        .M01_AXI_0_wvalid (axil_reg_wvalid)
+        .M01_AXI_0_araddr (reg_araddr),
+        .M01_AXI_0_arready(reg_arready),
+        .M01_AXI_0_arvalid(reg_arvalid),
+        .M01_AXI_0_awaddr (reg_awaddr),
+        .M01_AXI_0_awready(reg_awready),
+        .M01_AXI_0_awvalid(reg_awvalid),
+        .M01_AXI_0_bready (reg_bready),
+        .M01_AXI_0_bresp  (reg_bresp),
+        .M01_AXI_0_bvalid (reg_bvalid),
+        .M01_AXI_0_rdata  (reg_rdata),
+        .M01_AXI_0_rready (reg_rready),
+        .M01_AXI_0_rresp  (reg_rresp),
+        .M01_AXI_0_rvalid (reg_rvalid),
+        .M01_AXI_0_wdata  (reg_wdata),
+        .M01_AXI_0_wready (reg_wready),
+        .M01_AXI_0_wstrb  (reg_wstrb),
+        .M01_AXI_0_wvalid (reg_wvalid)
     );
 
     sdram_io #(
@@ -394,23 +489,23 @@ module zynq_6502
     ) u_debug_regs (
     .clk(clk_axi),
     .rst(rst_axi),
-    .axil_awaddr(axil_reg_awaddr),
-    .axil_awvalid(axil_reg_awvalid),
-    .axil_awready(axil_reg_awready),
-    .axil_wdata(axil_reg_wdata),
-    .axil_wstrb(axil_reg_wstrb),
-    .axil_wvalid(axil_reg_wvalid),
-    .axil_wready(axil_reg_wready),
-    .axil_bresp(axil_reg_bresp),
-    .axil_bvalid(axil_reg_bvalid),
-    .axil_bready(axil_reg_bready),
-    .axil_araddr(axil_reg_araddr),
-    .axil_arvalid(axil_reg_arvalid),
-    .axil_arready(axil_reg_arready),
-    .axil_rdata(axil_reg_rdata),
-    .axil_rresp(axil_reg_rresp),
-    .axil_rvalid(axil_reg_rvalid),
-    .axil_rready(axil_reg_rready),
+    .axil_awaddr(reg_awaddr),
+    .axil_awvalid(reg_awvalid),
+    .axil_awready(reg_awready),
+    .axil_wdata(reg_wdata),
+    .axil_wstrb(reg_wstrb),
+    .axil_wvalid(reg_wvalid),
+    .axil_wready(reg_wready),
+    .axil_bresp(reg_bresp),
+    .axil_bvalid(reg_bvalid),
+    .axil_bready(reg_bready),
+    .axil_araddr(reg_araddr),
+    .axil_arvalid(reg_arvalid),
+    .axil_arready(reg_arready),
+    .axil_rdata(reg_rdata),
+    .axil_rresp(reg_rresp),
+    .axil_rvalid(reg_rvalid),
+    .axil_rready(reg_rready),
     .regs_o(debug_w),
     .regs_i(debug_r),
     .regs_o_flag(debug_wflag)

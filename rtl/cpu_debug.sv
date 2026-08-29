@@ -10,6 +10,7 @@ module cpu_debug
     input logic clk_cpu,
     input logic rst_cpu_ext, 
     input logic cpu_cycle,
+    input logic cpu_ready,
     output logic halt,
 
     output logic [15:0] addr,
@@ -38,7 +39,7 @@ module cpu_debug
     .data_o (data_wr),
     .rw     (rw),
     .data_i (data_rd_dbg),
-    .ready  (dbg_rdy),
+    .ready  (dbg_rdy && cpu_ready),
     .nmi    (dbg_nmi),
     .irq    (dbg_irq),
     .sync   (sync),
